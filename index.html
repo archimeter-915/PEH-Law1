@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>體健有AI愛法寶｜要點修正案產生器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --paper:#F7F3EA;
+    --paper-line:#DCD3BC;
+    --ink:#1F2420;
+    --ink-soft:#5B5648;
+    --seal:#AE3327;
+    --seal-dark:#7E241B;
+    --brass:#8C6A2F;
+    --card:#FFFFFF;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .doc-font{ font-family:"DFKai-SB","BiauKai","KaiTi","Noto Serif TC",serif; }
+
+  header{
+    position:relative;
+    padding:28px 32px 22px;
+    border-bottom:1px solid var(--paper-line);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    background:linear-gradient(180deg,#FBF8F1,var(--paper));
+  }
+  header h1{
+    margin:0;
+    font-size:22px;
+    letter-spacing:2px;
+  }
+  header p{
+    margin:4px 0 0;
+    font-size:12.5px;
+    color:var(--ink-soft);
+  }
+  .brand-title{
+    display:flex; align-items:center; gap:8px;
+  }
+  .brand-title h1{
+    font-size:30px;
+    letter-spacing:1px;
+    background:linear-gradient(90deg, var(--seal), var(--brass));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .brand-emoji{ font-size:26px; line-height:1; }
+  .brand-ai{
+    font-family:"Arial","Helvetica",sans-serif;
+    font-weight:900;
+    background:linear-gradient(90deg, var(--seal), var(--brass));
+    -webkit-background-clip:text;
+    background-clip:text;
+  }
+  .sub-badge{
+    margin:6px 0 0;
+    font-size:12px;
+    color:var(--ink-soft);
+    letter-spacing:.3px;
+  }
+  .seal{
+    width:64px;height:64px;border-radius:6px;
+    border:3px solid var(--seal);
+    color:var(--seal);
+    display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:700;letter-spacing:1px;
+    transform:rotate(-6deg);
+    opacity:.85;
+    line-height:1.3;text-align:center;
+    writing-mode:vertical-rl;
+    flex-shrink:0;
+  }
+  .seal.stamped{ animation: stamp .5s ease; }
+  @keyframes stamp{
+    0%{ transform:rotate(-6deg) scale(2); opacity:0;}
+    60%{ transform:rotate(-6deg) scale(0.92); opacity:1;}
+    100%{ transform:rotate(-6deg) scale(1); opacity:.85;}
+  }
+
+  .layout{
+    display:grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap:0;
+    min-height:calc(100vh - 96px);
+  }
+  @media (max-width:920px){
+    .layout{ grid-template-columns:1fr; }
+  }
+
+  .form-pane{
+    padding:24px 28px 60px;
+    border-right:1px solid var(--paper-line);
+    overflow-y:auto;
+    max-height:calc(100vh - 96px);
+  }
+  .preview-pane{
+    padding:24px 28px 60px;
+    overflow-y:auto;
+    max-height:calc(100vh - 96px);
+    background:#FCFAF4;
+  }
+
+  .field{ margin-bottom:16px; }
+  .field label{
+    display:block;
+    font-size:12.5px;
+    color:var(--ink-soft);
+    margin-bottom:5px;
+    font-weight:700;
+  }
+  .field .hint{ font-weight:400; color:#8A8470; margin-left:6px; }
+  input[type=text], input[type=date], textarea, select{
+    width:100%;
+    border:1px solid var(--paper-line);
+    background:var(--card);
+    border-radius:6px;
+    padding:9px 11px;
+    font-size:14px;
+    color:var(--ink);
+    font-family:inherit;
+    resize:vertical;
+  }
+  textarea{ min-height:56px; line-height:1.5; }
+  input:focus, textarea:focus, select:focus{
+    outline:none; border-color:var(--brass);
+    box-shadow:0 0 0 3px rgba(140,106,47,0.12);
+  }
+
+  .row-inline{ display:flex; gap:10px; }
+  .row-inline > div{ flex:1; }
+
+  .point-card{
+    border:1px solid var(--paper-line);
+    background:var(--card);
+    border-radius:8px;
+    padding:14px 16px 6px;
+    margin-bottom:14px;
+    position:relative;
+  }
+  .point-card .point-head{
+    display:flex; align-items:center; gap:10px; margin-bottom:10px;
+  }
+  .point-head input[type=text]{ width:90px; font-weight:700; text-align:center;}
+  .point-head .unchanged-toggle{
+    display:flex; align-items:center; gap:6px;
+    font-size:12.5px; color:var(--ink-soft);
+    margin-left:auto;
+    white-space:nowrap;
+  }
+  .remove-btn{
+    background:none; border:none; color:#B0A98F; cursor:pointer;
+    font-size:18px; line-height:1; padding:2px 6px;
+  }
+  .remove-btn:hover{ color:var(--seal); }
+
+  .btn{
+    border:none; border-radius:6px; padding:10px 16px;
+    font-size:13.5px; font-weight:700; cursor:pointer;
+    font-family:inherit;
+  }
+  .btn-ghost{
+    background:transparent; border:1px solid var(--brass); color:var(--brass);
+  }
+  .btn-ghost:hover{ background:rgba(140,106,47,0.08); }
+  .btn-primary{
+    background:var(--seal); color:#fff; width:100%;
+    padding:13px 16px; font-size:14.5px; letter-spacing:1px;
+  }
+  .btn-primary:hover{ background:var(--seal-dark); }
+  .btn-row{ display:flex; gap:10px; margin:14px 0 22px; }
+
+  .section-title{
+    font-size:13px; color:var(--brass); font-weight:700;
+    letter-spacing:1px; margin:26px 0 10px;
+    border-bottom:1px solid var(--paper-line); padding-bottom:6px;
+  }
+
+  /* preview */
+  .preview-doc{
+    background:#fff;
+    border:1px solid var(--paper-line);
+    box-shadow:0 2px 10px rgba(0,0,0,0.04);
+    padding:26px 24px;
+    min-height:400px;
+  }
+  .preview-title{
+    text-align:center; font-size:19px; font-weight:700; margin-bottom:18px;
+  }
+  .preview-doc table{
+    width:100%; border-collapse:collapse; font-size:12.5px; line-height:1.6;
+  }
+  .preview-doc th, .preview-doc td{
+    border:1px solid var(--ink); padding:8px; vertical-align:top;
+  }
+  .preview-doc th{ background:#F0EAD8; font-weight:700; }
+  .underline-mod{ text-decoration:underline; text-decoration-color:var(--seal); text-decoration-thickness:2px; }
+  .unchanged-note{ color:var(--ink-soft); }
+  .empty-state{ color:#A8A190; font-size:13px; text-align:center; padding:40px 10px; }
+
+  .status-msg{
+    font-size:12.5px; color:var(--brass); text-align:center; margin-top:10px; min-height:16px;
+  }
+
+  .import-box{
+    border:1px dashed var(--paper-line);
+    background:#FCFAF3;
+    border-radius:8px;
+    padding:14px 16px;
+    margin-bottom:22px;
+  }
+  .import-box .tabs{ display:flex; gap:6px; margin-bottom:10px; }
+  .tab-btn{
+    border:1px solid var(--paper-line); background:#fff; color:var(--ink-soft);
+    border-radius:6px; padding:6px 12px; font-size:12.5px; cursor:pointer; font-family:inherit;
+  }
+  .tab-btn.active{ background:var(--brass); border-color:var(--brass); color:#fff; }
+  .import-panel{ display:none; }
+  .import-panel.active{ display:block; }
+  .file-drop{
+    border:1px solid var(--paper-line); border-radius:6px; background:#fff;
+    padding:14px; text-align:center; font-size:12.5px; color:var(--ink-soft);
+  }
+  .file-drop input{ margin-top:8px; }
+  .import-hint{ font-size:11.5px; color:#A8A190; margin-top:6px; }
+  .draft-indicator{
+    font-size:11px; color:#A8A190; text-align:right; margin:-6px 0 14px;
+    min-height:14px; transition:opacity .3s;
+  }
+  .draft-indicator.on{ color:var(--brass); }
+
+  .library-bar{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:10px 32px;
+    background:#F1EBDA;
+    border-bottom:1px solid var(--paper-line);
+  }
+  .lib-label{ font-size:13px; font-weight:700; color:var(--ink-soft); white-space:nowrap; }
+  .library-bar select{
+    max-width:260px; padding:6px 8px; font-size:12.5px;
+    border:1px solid var(--paper-line); border-radius:6px; background:#fff;
+  }
+  .btn-sm{ padding:6px 10px; font-size:12px; }
+  .btn-ghost.danger{ border-color:#C0392B; color:#C0392B; }
+  .btn-ghost.danger:hover{ background:rgba(192,57,43,0.08); }
+  .lib-status{ font-size:12px; color:var(--brass); margin-left:auto; }
+  .lib-divider{ color:var(--paper-line); font-weight:300; }
+  @media (max-width:920px){
+    .library-bar{ padding:10px 16px; }
+    .lib-status{ margin-left:0; width:100%; }
+    .lib-divider{ display:none; }
+  }
+
+  .credit{
+    position:fixed; right:12px; bottom:8px;
+    font-size:11px; color:#B0A98F;
+    pointer-events:none; opacity:.85; z-index:20;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="brand-title">
+      <span class="brand-emoji">💪</span>
+      <h1 class="doc-font">體健有<span class="brand-ai">AI</span>愛法寶</h1>
+    </div>
+    <p class="sub-badge">要點修正案產生器・依臺中市政府行政規則「部分規定修正案（四點以上，未達全案二分之一）」格式排版</p>
+  </div>
+  <div class="seal doc-font" id="seal">法制審核</div>
+</header>
+
+<div class="library-bar">
+  <span class="lib-label">📚 法規庫（瀏覽器暫存，不保證每次都能存）</span>
+  <select id="libSelect"><option value="">（選擇已儲存的要點……）</option></select>
+  <button class="btn btn-ghost btn-sm" id="btnLibOpen">開啟</button>
+  <button class="btn btn-ghost btn-sm" id="btnLibSave">儲存 / 更新目前項目</button>
+  <button class="btn btn-ghost btn-sm" id="btnLibSaveNew">另存新項目</button>
+  <button class="btn btn-ghost btn-sm danger" id="btnLibDelete">刪除</button>
+  <span class="lib-divider">｜</span>
+  <span class="lib-label">💾 真實檔案（存到你的電腦，建議優先使用）</span>
+  <button class="btn btn-ghost btn-sm" id="btnExportJson">匯出成 JSON 檔</button>
+  <button class="btn btn-ghost btn-sm" id="btnImportJsonTrigger">匯入 JSON 檔</button>
+  <input type="file" id="importJsonFile" accept="application/json,.json" style="display:none;">
+  <span class="lib-status" id="libStatus"></span>
+</div>
+
+<div class="layout">
+
+  <div class="form-pane">
+
+    <div class="draft-indicator" id="draftIndicator">草稿會自動暫存</div>
+
+    <div class="field">
+      <label>要點名稱</label>
+      <input type="text" id="yaodianName" placeholder="例：臺中市政府市政建設研究論文獎助要點">
+    </div>
+
+    <div class="import-box">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabFileBtn">上傳 Word / PDF</button>
+        <button class="tab-btn" id="tabPasteBtn">貼上文字</button>
+      </div>
+
+      <div class="import-panel active" id="panelFile">
+        <div class="file-drop">
+          匯入現有要點的 .docx 或 .pdf 檔，自動解析出各點內容
+          <br><input type="file" id="importFile" accept=".docx,.pdf">
+          <div class="import-hint" id="fileImportHint"></div>
+        </div>
+      </div>
+
+      <div class="import-panel" id="panelPaste">
+        <label style="font-size:12.5px;color:var(--ink-soft);font-weight:700;display:block;margin-bottom:5px;">貼上現行要點全文</label>
+        <textarea id="pasteText" style="min-height:100px;" placeholder="把「一、……　二、……　三、……」的全文貼在這裡"></textarea>
+        <button class="btn btn-ghost" style="margin-top:8px;" id="btnParsePaste">解析並建立點次</button>
+        <div class="import-hint" id="pasteImportHint"></div>
+      </div>
+    </div>
+
+    <div class="row-inline">
+      <div class="field">
+        <label>訂定日期字號 <span class="hint">選填</span></label>
+        <input type="text" id="enactInfo" placeholder="中華民國○○年○○月○○日府授○○字第○○○○○○號函訂定">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>本次修正緣由與依據</label>
+      <textarea id="reason" placeholder="例：依據本府研考會○○年○○月○○日召開之「○○評審會議」決議事項，修正本要點第六點有關獎助金額之規定……"></textarea>
+    </div>
+
+    <div class="row-inline">
+      <div class="field">
+        <label>生效方式</label>
+        <select id="effectMode">
+          <option value="immediate">自即日起生效</option>
+          <option value="dated">溯自指定日期生效</option>
+        </select>
+      </div>
+      <div class="field" id="effectDateWrap" style="display:none;">
+        <label>生效日期</label>
+        <input type="date" id="effectDate">
+      </div>
+    </div>
+
+    <div class="section-title">各點內容（請列出「所有」現行點次；未修改的點留空「修正後內容」即可自動標註「本點未修正」）</div>
+
+    <div id="pointsContainer"></div>
+
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="btnAddPoint">＋ 新增點次</button>
+      <button class="btn btn-ghost" id="btnLoadExample">載入範例資料</button>
+      <button class="btn btn-ghost" id="btnClearAll">清空全部</button>
+    </div>
+
+    <button class="btn btn-primary" id="btnGenerateDocx">直接產生 Word 檔（本機產生，不需要 Claude）</button>
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn btn-ghost" id="btnSendToClaude" style="width:100%;">…或交由 Claude 排版產生（僅限在對話中使用）</button>
+    </div>
+    <div class="status-msg" id="statusMsg"></div>
+  </div>
+
+  <div class="preview-pane">
+    <div class="preview-doc" id="previewDoc">
+      <div class="empty-state">左側輸入要點名稱與各點內容後，這裡會即時預覽「對照表」樣式</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let pointCounter = 0;
+const STORAGE_KEY = 'yaodian_draft_v1';
+
+function pointTemplate(id, data={}){
+  const div = document.createElement('div');
+  div.className = 'point-card';
+  div.dataset.id = id;
+  div.innerHTML = `
+    <div class="point-head">
+      <input type="text" class="p-num" placeholder="點次，如：四" value="${data.num||''}">
+      <span style="font-size:12px;color:#8A8470;">點</span>
+      <label class="unchanged-toggle">
+        <button type="button" class="remove-btn" title="刪除此點">✕</button>
+      </label>
+    </div>
+    <div class="field" style="margin-bottom:8px;">
+      <label>現行內容</label>
+      <textarea class="p-current" placeholder="貼上該點現行條文全文……">${data.current||''}</textarea>
+    </div>
+    <div class="field" style="margin-bottom:8px;">
+      <label>修正後內容 <span class="hint">留空 = 本點未修正</span></label>
+      <textarea class="p-new" placeholder="留空表示本點未修正">${data.updated||''}</textarea>
+    </div>
+    <div class="field">
+      <label>修正說明 <span class="hint">留空且未修正時會自動填入「本點未修正」</span></label>
+      <input type="text" class="p-note" placeholder="例：依據本府法制局○○年○月○日函示修正。" value="${data.note||''}">
+    </div>
+  `;
+  return div;
+}
+
+function addPoint(data){
+  pointCounter++;
+  const el = pointTemplate(pointCounter, data||{});
+  document.getElementById('pointsContainer').appendChild(el);
+  el.querySelector('.remove-btn').addEventListener('click', ()=>{
+    el.remove();
+    updatePreview();
+    saveDraft();
+  });
+  attachLivePreview(el);
+  updatePreview();
+  return el;
+}
+
+function attachLivePreview(el){
+  el.querySelectorAll('input,textarea,select').forEach(inp=>{
+    inp.addEventListener('input', ()=>{ updatePreview(); saveDraft(); });
+  });
+}
+
+document.getElementById('yaodianName').addEventListener('input', ()=>{updatePreview(); saveDraft();});
+document.getElementById('reason').addEventListener('input', saveDraft);
+document.getElementById('enactInfo').addEventListener('input', saveDraft);
+function updateEffectDateVisibility(){
+  document.getElementById('effectDateWrap').style.display =
+    document.getElementById('effectMode').value === 'dated' ? 'block' : 'none';
+}
+document.getElementById('effectMode').addEventListener('change', ()=>{
+  updateEffectDateVisibility();
+  saveDraft();
+});
+document.getElementById('effectDate').addEventListener('input', saveDraft);
+
+function escapeHtml(s){
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function updatePreview(){
+  const name = document.getElementById('yaodianName').value.trim();
+  const cards = [...document.querySelectorAll('.point-card')];
+  const preview = document.getElementById('previewDoc');
+
+  if(!name && cards.length===0){
+    preview.innerHTML = '<div class="empty-state">左側輸入要點名稱與各點內容後，這裡會即時預覽「對照表」樣式</div>';
+    return;
+  }
+
+  let rows = '';
+  cards.forEach(c=>{
+    const num = c.querySelector('.p-num').value.trim() || '○';
+    const cur = c.querySelector('.p-current').value.trim();
+    const upd = c.querySelector('.p-new').value.trim();
+    const noteRaw = c.querySelector('.p-note').value.trim();
+    const unchanged = !upd;
+    const note = noteRaw || (unchanged ? '本點未修正' : '');
+    const modifiedCell = unchanged ? escapeHtml(cur) : `<span class="underline-mod">${escapeHtml(upd)}</span>`;
+    rows += `<tr>
+      <td>${num}、${modifiedCell}</td>
+      <td>${num}、${escapeHtml(cur)}</td>
+      <td class="${unchanged?'unchanged-note':''}">${escapeHtml(note)}</td>
+    </tr>`;
+  });
+
+  preview.innerHTML = `
+    <div class="preview-title doc-font">${escapeHtml(name)||'（尚未輸入要點名稱）'}部分規定修正草案對照表</div>
+    <table>
+      <tr><th style="width:38%;">修正規定</th><th style="width:38%;">現行規定</th><th style="width:24%;">說明</th></tr>
+      ${rows || '<tr><td colspan="3" style="text-align:center;color:#A8A190;">尚未新增任何點次</td></tr>'}
+    </table>
+  `;
+}
+
+function collectData(){
+  const name = document.getElementById('yaodianName').value.trim();
+  const enactInfo = document.getElementById('enactInfo').value.trim();
+  const reason = document.getElementById('reason').value.trim();
+  const effectMode = document.getElementById('effectMode').value;
+  const effectDate = document.getElementById('effectDate').value;
+  const points = [...document.querySelectorAll('.point-card')].map(c=>({
+    num: c.querySelector('.p-num').value.trim(),
+    current: c.querySelector('.p-current').value.trim(),
+    updated: c.querySelector('.p-new').value.trim(),
+    note: c.querySelector('.p-note').value.trim()
+  })).filter(p=>p.num || p.current || p.updated);
+  return {name, enactInfo, reason, effectMode, effectDate, points};
+}
+
+async function saveDraft(){
+  const indicator = document.getElementById('draftIndicator');
+  clearTimeout(saveDraft._debounce);
+  saveDraft._debounce = setTimeout(()=>doSaveDraft(indicator, 0), 400);
+}
+
+async function doSaveDraft(indicator, attempt){
+  try{
+    const data = collectData();
+    const result = await window.storage.set(STORAGE_KEY, JSON.stringify(data), false);
+    if(!result) throw new Error('no result');
+    indicator.textContent = '已自動暫存 ' + new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    indicator.classList.add('on');
+    clearTimeout(doSaveDraft._t);
+    doSaveDraft._t = setTimeout(()=>indicator.classList.remove('on'), 1200);
+  }catch(e){
+    if(attempt < 2){
+      setTimeout(()=>doSaveDraft(indicator, attempt+1), 500);
+    } else {
+      indicator.textContent = '暫存失敗，請留意內容是否遺失（可手動複製重要內容備份）';
+      indicator.classList.remove('on');
+    }
+  }
+}
+
+// ---- import: tabs ----
+function switchImportTab(which){
+  document.getElementById('tabFileBtn').classList.toggle('active', which==='file');
+  document.getElementById('tabPasteBtn').classList.toggle('active', which==='paste');
+  document.getElementById('panelFile').classList.toggle('active', which==='file');
+  document.getElementById('panelPaste').classList.toggle('active', which==='paste');
+}
+
+// ---- import: pull out 要點名稱 / 訂定沿革 from the header portion of the doc ----
+function extractMeta(rawText, firstPointIndex){
+  const header = rawText.slice(0, firstPointIndex >= 0 ? firstPointIndex : 0).trim();
+  let name = '';
+  let enactInfo = '';
+
+  // 名稱：找出現在點次標記之前、以「要點/注意事項/規則/辦法/準則/規定」結尾的最像標題的一段
+  const nameMatch = header.match(/([\u4e00-\u9fff○()（）]{4,40}?(?:要點|注意事項|規則|辦法|準則|條例|規定|須知))(?=\s|中華民國|$)/);
+  if(nameMatch) name = nameMatch[1].trim();
+
+  // 沿革：中華民國○年○月○日……訂定／修正
+  const dateRe = /中華民國[^\n]{0,12}年[^\n]{0,10}月[^\n]{0,10}日[^\n]{0,60}?(?:訂定|修正)/g;
+  const dateMatches = [...rawText.matchAll(dateRe)].map(m=>m[0].trim());
+  if(dateMatches.length) enactInfo = dateMatches.join('\n');
+
+  return {name, enactInfo};
+}
+
+function applyMeta(meta, hintEl){
+  const nameField = document.getElementById('yaodianName');
+  const enactField = document.getElementById('enactInfo');
+  const filled = [];
+  if(meta.name && !nameField.value.trim()){ nameField.value = meta.name; filled.push('要點名稱'); }
+  if(meta.enactInfo && !enactField.value.trim()){ enactField.value = meta.enactInfo; filled.push('訂定/沿革日期字號'); }
+  updatePreview();
+  saveDraft();
+  if(hintEl){
+    hintEl.textContent += filled.length
+      ? `；已自動帶入：${filled.join('、')}（請核對是否正確）`
+      : '；未偵測到要點名稱或沿革日期，請手動輸入';
+  }
+  if((meta.name && !filled.includes('要點名稱')) || (meta.enactInfo && !filled.includes('訂定/沿革日期字號'))){
+    // fields already had manual content, don't silently overwrite
+  }
+}
+
+function findFirstPointIndex(rawText){
+  const re = /([一二三四五六七八九十廿百]{1,4})、/;
+  const m = re.exec(rawText);
+  return m ? m.index : -1;
+}
+
+function splitIntoPoints(rawText){
+  const text = rawText.replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/\n{2,}/g,'\n').trim();
+  const re = /([一二三四五六七八九十廿百]{1,4})、/g;
+  const matches = [...text.matchAll(re)];
+  if(matches.length === 0) return [];
+  const points = [];
+  for(let i=0;i<matches.length;i++){
+    const start = matches[i].index + matches[i][0].length;
+    const end = i+1 < matches.length ? matches[i+1].index : text.length;
+    const num = matches[i][1];
+    const content = text.slice(start, end).trim().replace(/\n+/g,'');
+    if(content) points.push({num, current: content, updated:'', note:''});
+  }
+  return points;
+}
+
+function importPoints(points, sourceLabel){
+  if(points.length === 0){
+    alert('沒有解析到任何點次，請確認文字中含有「一、」「二、」……等點次標記，或改用「貼上文字」手動調整後再解析。');
+    return;
+  }
+  const ok = confirm(`從${sourceLabel}解析到 ${points.length} 點，是否要匯入（將清空目前已輸入的點次）？`);
+  if(!ok) return;
+  document.getElementById('pointsContainer').innerHTML = '';
+  points.forEach(p=>addPoint(p));
+  updatePreview();
+  saveDraft();
+}
+
+function parsePastedText(){
+  const hint = document.getElementById('pasteImportHint');
+  const text = document.getElementById('pasteText').value.trim();
+  if(!text){ hint.textContent = '請先貼上文字'; return; }
+  const firstIdx = findFirstPointIndex(text);
+  const points = splitIntoPoints(text);
+  hint.textContent = points.length ? `解析到 ${points.length} 點` : '未解析到點次，請確認格式';
+  importPoints(points, '貼上的文字');
+  applyMeta(extractMeta(text, firstIdx), hint);
+}
+
+document.getElementById('importFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  const hint = document.getElementById('fileImportHint');
+  if(!file) return;
+  hint.textContent = '解析中……';
+  try{
+    let text = '';
+    const ext = file.name.split('.').pop().toLowerCase();
+    if(ext === 'docx'){
+      if(typeof mammoth === 'undefined') throw new Error('docx 解析套件載入失敗');
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({arrayBuffer});
+      text = result.value;
+    } else if(ext === 'pdf'){
+      if(typeof pdfjsLib === 'undefined') throw new Error('pdf 解析套件載入失敗');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({data:arrayBuffer}).promise;
+      const pageTexts = [];
+      for(let p=1; p<=pdf.numPages; p++){
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        pageTexts.push(content.items.map(it=> it.str + (it.hasEOL ? '\n' : '')).join(''));
+      }
+      text = pageTexts.join('\n');
+    } else {
+      throw new Error('僅支援 .docx 或 .pdf 檔');
+    }
+    const firstIdx = findFirstPointIndex(text);
+    const points = splitIntoPoints(text);
+    hint.textContent = points.length ? `解析到 ${points.length} 點` : '未解析到明確點次，已將全文放入貼上文字欄，請手動分點';
+    if(points.length === 0){
+      document.getElementById('pasteText').value = text.trim();
+      switchImportTab('paste');
+      applyMeta(extractMeta(text, firstIdx), hint);
+      return;
+    }
+    importPoints(points, file.name);
+    applyMeta(extractMeta(text, firstIdx), hint);
+  }catch(err){
+    hint.textContent = '解析失敗：' + err.message + '（可改用「貼上文字」手動貼上內容）';
+  } finally {
+    e.target.value = '';
+  }
+});
+
+const LIBRARY_INDEX_KEY = 'yaodian_library_index_v1';
+let currentLibraryId = null;
+
+async function getLibraryIndex(){
+  try{
+    const res = await window.storage.get(LIBRARY_INDEX_KEY, false);
+    return (res && res.value) ? JSON.parse(res.value) : [];
+  }catch(e){ return []; }
+}
+
+async function setLibraryIndex(idx){
+  await window.storage.set(LIBRARY_INDEX_KEY, JSON.stringify(idx), false);
+}
+
+function libStatus(msg, isError){
+  const el = document.getElementById('libStatus');
+  el.textContent = msg;
+  el.style.color = isError ? '#C0392B' : 'var(--brass)';
+  clearTimeout(libStatus._t);
+  libStatus._t = setTimeout(()=>{ el.textContent=''; }, 3500);
+}
+
+async function refreshLibraryList(){
+  const idx = await getLibraryIndex();
+  idx.sort((a,b)=> (b.updatedAt||'').localeCompare(a.updatedAt||''));
+  const sel = document.getElementById('libSelect');
+  const prevSelected = sel.value;
+  sel.innerHTML = '<option value="">（選擇已儲存的要點……）</option>';
+  idx.forEach(e=>{
+    const opt = document.createElement('option');
+    opt.value = e.id;
+    const d = e.updatedAt ? new Date(e.updatedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+    opt.textContent = `${e.name}（${d}）`;
+    sel.appendChild(opt);
+  });
+  if(prevSelected && idx.some(e=>e.id===prevSelected)) sel.value = prevSelected;
+  else if(currentLibraryId && idx.some(e=>e.id===currentLibraryId)) sel.value = currentLibraryId;
+}
+
+async function saveToLibrary(asNew){
+  const data = collectData();
+  if(!data.name){ libStatus('請先輸入要點名稱再儲存到法規庫', true); return; }
+  let idx = await getLibraryIndex();
+  let id = (asNew || !currentLibraryId) ? ('lib_' + Date.now()) : currentLibraryId;
+  idx = idx.filter(e=>e.id!==id);
+  idx.unshift({id, name:data.name, updatedAt: new Date().toISOString()});
+  try{
+    await setLibraryIndex(idx);
+    const result = await window.storage.set('yaodian_lib_'+id, JSON.stringify(data), false);
+    if(!result) throw new Error('save failed');
+    currentLibraryId = id;
+    await refreshLibraryList();
+    document.getElementById('libSelect').value = id;
+    libStatus('已儲存到法規庫：' + data.name);
+  }catch(e){
+    libStatus('儲存到法規庫失敗，請稍後再試', true);
+  }
+}
+
+async function loadSelectedLibrary(){
+  const id = document.getElementById('libSelect').value;
+  if(!id){ libStatus('請先選擇一個項目', true); return; }
+  try{
+    const res = await window.storage.get('yaodian_lib_'+id, false);
+    if(res && res.value){
+      applyDataToForm(JSON.parse(res.value));
+      currentLibraryId = id;
+      saveDraft();
+      libStatus('已開啟：' + JSON.parse(res.value).name);
+    } else {
+      libStatus('找不到這筆資料，可能已被刪除', true);
+    }
+  }catch(e){
+    libStatus('讀取失敗，請再試一次', true);
+  }
+}
+
+async function deleteSelectedLibrary(){
+  const sel = document.getElementById('libSelect');
+  const id = sel.value;
+  if(!id){ libStatus('請先選擇要刪除的項目', true); return; }
+  const name = sel.options[sel.selectedIndex].textContent;
+  if(!confirm(`確定要從法規庫刪除「${name}」嗎？此動作無法復原。`)) return;
+  try{
+    let idx = await getLibraryIndex();
+    idx = idx.filter(e=>e.id!==id);
+    await setLibraryIndex(idx);
+    try{ await window.storage.delete('yaodian_lib_'+id, false); }catch(e){ /* key may not exist */ }
+    if(currentLibraryId===id) currentLibraryId = null;
+    await refreshLibraryList();
+    libStatus('已刪除');
+  }catch(e){
+    libStatus('刪除失敗，請稍後再試', true);
+  }
+}
+
+function exportCurrentAsFile(){
+  const data = collectData();
+  if(!data.name){ libStatus('請先輸入要點名稱再匯出', true); return; }
+  try{
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const safeName = data.name.replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
+    const dateStr = new Date().toISOString().slice(0,10);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}_修法草稿_${dateStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+    libStatus('已匯出檔案，請在瀏覽器下載記錄中確認存放位置');
+  }catch(e){
+    libStatus('匯出失敗：' + e.message, true);
+  }
+}
+
+document.getElementById('importJsonFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+    applyDataToForm(data);
+    currentLibraryId = null;
+    document.getElementById('libSelect').value = '';
+    saveDraft();
+    libStatus('已匯入檔案：' + (data.name || file.name));
+  }catch(err){
+    libStatus('匯入失敗，檔案格式不正確', true);
+  } finally {
+    e.target.value = '';
+  }
+});
+
+
+function applyDataToForm(data){
+  document.getElementById('yaodianName').value = data.name||'';
+  document.getElementById('enactInfo').value = data.enactInfo||'';
+  document.getElementById('reason').value = data.reason||'';
+  document.getElementById('effectMode').value = data.effectMode||'immediate';
+  document.getElementById('effectDate').value = data.effectDate||'';
+  updateEffectDateVisibility();
+  document.getElementById('pointsContainer').innerHTML = '';
+  (data.points||[]).forEach(p=>addPoint(p));
+  updatePreview();
+}
+
+async function loadDraft(attempt){
+  attempt = attempt || 0;
+  try{
+    const res = await window.storage.get(STORAGE_KEY, false);
+    if(res && res.value){
+      applyDataToForm(JSON.parse(res.value));
+    }
+  }catch(e){
+    if(attempt < 2){
+      await new Promise(r=>setTimeout(r, 400));
+      return loadDraft(attempt+1);
+    }
+    /* genuinely no draft yet, or storage unavailable */
+  }
+}
+
+function clearAll(){
+  currentLibraryId = null;
+  document.getElementById('libSelect').value = '';
+  document.getElementById('yaodianName').value='';
+  document.getElementById('enactInfo').value='';
+  document.getElementById('reason').value='';
+  document.getElementById('effectMode').value='immediate';
+  document.getElementById('effectDate').value='';
+  document.getElementById('effectDateWrap').style.display='none';
+  document.getElementById('pointsContainer').innerHTML='';
+  updatePreview();
+  saveDraft();
+}
+
+function loadExample(){
+  clearAll();
+  document.getElementById('yaodianName').value = '臺中市政府市政建設研究論文獎助要點';
+  document.getElementById('reason').value = '為吸引及鼓勵更多研究者參與本市市政建設發展工作，提供市政規劃及建言，提升本市市政建設品質及競爭力，爰依據本府研考會決議事項修正本要點第六點有關獎助金額之規定，並依據本府法制局建議，修正本要點第四點、第五點及第十一點之規定。';
+  document.getElementById('enactInfo').value = '中華民國100年3月29日府授○○字第○○○○○○號函訂定';
+  const samples = [
+    {num:'一', current:'臺中市政府(以下簡稱本府)為獎助大專院校(以下簡稱各院校)專任教師或碩士班、博士班研究生，積極參與臺中市（以下簡稱本市）市政建設研究發展工作，提供市政規劃建言，以提昇市政建設之品質，特訂定本要點。', updated:'', note:''},
+    {num:'四', current:'每年度論文投稿篇數達十篇者，評選作業分初審及複審二階段進行……', updated:'每年度論文投稿篇數達十篇以上者，評選作業分初審及複審二階段進行：（一）初審：本府籌設獎助市政建設論文審查小組……', note:'依據本府法制局函示修正。'},
+    {num:'六', current:'(一)第一名：新臺幣五萬元及獎狀或獎牌一幀。(二)第二名：新臺幣二萬五千元……', updated:'(一)第一名：新臺幣六萬元及獎狀一紙。(二)第二名：新臺幣三萬元及獎狀一紙。', note:'為吸引及鼓勵更多研究者參與，提高各獲獎者之獎助金額。'},
+    {num:'十一', current:'複審委員會委員均為無給職。', updated:'審查小組及評審委員會委員均為無給職。', note:'依據本府法制局函示修正。'}
+  ];
+  samples.forEach(s=>addPoint(s));
+  updatePreview();
+}
+
+function sendToClaude(){
+  const data = collectData();
+  const statusEl = document.getElementById('statusMsg');
+
+  if(!data.name){
+    statusEl.textContent = '請先填寫要點名稱';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+  if(data.points.length===0){
+    statusEl.textContent = '請至少新增一個點次的內容';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+  if(typeof sendPrompt !== 'function'){
+    statusEl.textContent = '此功能只能在 Claude 對話視窗中使用，請改用上方「直接產生 Word 檔」按鈕';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+
+  const seal = document.getElementById('seal');
+  seal.classList.remove('stamped'); void seal.offsetWidth; seal.classList.add('stamped');
+
+  let msg = `請依照臺中市政府行政規則「部分規定修正案（四點以上，未達全案二分之一）」格式，產生下列要點修正草案的 Word 文件，需包含：一、修正草案總說明；二、修正草案對照表（含現行規定、修正規定、說明三欄，修正處加底線，未修正點註明「本點未修正」）；三、修正草案條文全文。請依照樣式使用標楷體、正確的邊界與字級設定。\n\n`;
+  msg += `【要點名稱】${data.name}\n`;
+  if(data.enactInfo) msg += `【訂定/沿革】${data.enactInfo}\n`;
+  if(data.reason) msg += `【修正緣由與依據】${data.reason}\n`;
+  msg += `【生效方式】${data.effectMode==='dated' ? ('溯自 ' + (data.effectDate||'（未指定日期）') + ' 生效') : '自即日起生效'}\n`;
+  msg += `\n【各點內容，依序如下，請將全部點次組成完整條文，未修正之點也要放入條文全文中】\n`;
+  data.points.forEach(p=>{
+    msg += `\n第${p.num||'○'}點\n現行內容：${p.current || '（無，屬新增點）'}\n`;
+    if(p.updated){
+      msg += `修正後內容：${p.updated}\n說明：${p.note || '（請依修正內容補充適當說明）'}\n`;
+    } else {
+      msg += `修正後內容：（本點未修正，維持現行內容）\n說明：本點未修正\n`;
+    }
+  });
+
+  statusEl.textContent = '已送出，請至對話中查看 Claude 產生的 Word 檔……';
+  statusEl.style.color = '#8C6A2F';
+  sendPrompt(msg);
+}
+
+// ==================== 本機 Word (.docx) 產生 ====================
+// 手動組出最小可用的 OOXML docx，透過 JSZip 打包，全程在瀏覽器內完成，
+// 不需要任何伺服器或 Claude 對話。
+
+function xmlEscape(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+}
+
+function docxRPr(opts){
+  opts = Object.assign({size:28, bold:false, underline:false}, opts);
+  return `<w:rPr><w:rFonts w:ascii="DFKai-SB" w:eastAsia="標楷體" w:hAnsi="DFKai-SB"/>${opts.bold?'<w:b/>':''}${opts.underline?'<w:u w:val="single"/>':''}<w:sz w:val="${opts.size}"/><w:szCs w:val="${opts.size}"/></w:rPr>`;
+}
+
+function docxRuns(text, opts){
+  const rPr = docxRPr(opts);
+  const lines = xmlEscape(text).split('\n');
+  return lines.map((line,i)=>{
+    const br = i>0 ? `<w:r>${rPr}<w:br/></w:r>` : '';
+    return br + `<w:r>${rPr}<w:t xml:space="preserve">${line}</w:t></w:r>`;
+  }).join('');
+}
+
+function docxPara(runsXml, opts){
+  opts = Object.assign({align:null, lineExact:null, spacingAfter:null, indentFirstLine:null}, opts);
+  const jc = opts.align ? `<w:jc w:val="${opts.align}"/>` : '';
+  const spacingAttrs = [];
+  if(opts.lineExact) spacingAttrs.push(`w:line="${opts.lineExact}" w:lineRule="exact"`);
+  if(opts.spacingAfter!=null) spacingAttrs.push(`w:after="${opts.spacingAfter}"`);
+  const spacing = spacingAttrs.length ? `<w:spacing ${spacingAttrs.join(' ')}/>` : '';
+  const ind = opts.indentFirstLine ? `<w:ind w:firstLine="${opts.indentFirstLine}"/>` : '';
+  const pPr = (jc||spacing||ind) ? `<w:pPr>${jc}${spacing}${ind}</w:pPr>` : '';
+  return `<w:p>${pPr}${runsXml}</w:p>`;
+}
+
+function docxCell(text, opts){
+  const p = docxPara(docxRuns(text, Object.assign({size:24}, opts)), {lineExact:360});
+  return `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/><w:vAlign w:val="top"/></w:tcPr>${p}</w:tc>`;
+}
+
+function docxTable(headerCells, rows){
+  const borders = `<w:tblBorders>
+    <w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+    <w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+    <w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+    <w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+    <w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+    <w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+  </w:tblBorders>`;
+  const headerRow = `<w:tr>${headerCells.map(h=>docxCell(h,{bold:true})).join('')}</w:tr>`;
+  const bodyRows = rows.map(r=>`<w:tr>${r.map(c=>docxCell(c.text,c.opts||{})).join('')}</w:tr>`).join('');
+  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>${borders}<w:tblLayout w:type="autofit"/></w:tblPr><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>${headerRow}${bodyRows}</w:tbl>`;
+}
+
+function buildDocumentXml(data){
+  const name = data.name;
+  const changedPoints = data.points.filter(p=>p.updated);
+  const unchangedNote = '本點未修正';
+
+  let body = '';
+
+  // ---- 總說明 ----
+  body += docxPara(docxRuns(`${name}部分規定修正草案總說明`, {size:40, bold:true}), {align:'center', spacingAfter:240});
+  const reasonText = data.reason || '為配合業務需要，爰修正本要點部分規定。';
+  body += docxPara(docxRuns(reasonText, {size:28}), {lineExact:460, spacingAfter:120});
+  changedPoints.forEach((p,i)=>{
+    const cn = ['一','二','三','四','五','六','七','八','九','十'][i] || (i+1);
+    body += docxPara(docxRuns(`${cn}、修正第${p.num||'○'}點規定。（修正草案第${p.num||'○'}點）`, {size:28}), {lineExact:460});
+  });
+  const effectText = data.effectMode==='dated'
+    ? `本要點修正條文溯自中華民國${(data.effectDate||'○○年○○月○○日')}生效。`
+    : '本要點修正條文自即日起生效。';
+  body += docxPara(docxRuns(effectText, {size:28}), {lineExact:460, spacingAfter:400});
+
+  // ---- 對照表 ----
+  body += docxPara(docxRuns(`${name}部分規定修正草案對照表`, {size:40, bold:true}), {align:'center', spacingAfter:240});
+  const tableRows = data.points.map(p=>{
+    const unchanged = !p.updated;
+    const modified = unchanged ? (p.current||'') : (p.updated||'');
+    const note = p.note || (unchanged ? unchangedNote : '');
+    return [
+      {text:`${p.num||'○'}、${modified}`, opts:{underline: !unchanged}},
+      {text:`${p.num||'○'}、${p.current||''}`, opts:{}},
+      {text:note, opts:{}}
+    ];
+  });
+  body += docxTable(['修正規定','現行規定','說明'], tableRows);
+  body += docxPara('', {spacingAfter:400});
+
+  // ---- 修正草案條文全文 ----
+  body += docxPara(docxRuns(`${name}部分規定修正草案`, {size:40, bold:true}), {align:'center', spacingAfter:240});
+  data.points.forEach(p=>{
+    const content = p.updated || p.current || '';
+    body += docxPara(docxRuns(`${p.num||'○'}、${content}`, {size:28}), {lineExact:460, spacingAfter:80});
+  });
+
+  const sectPr = `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1701" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`;
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body>${body}${sectPr}</w:body>
+</w:document>`;
+}
+
+const DOCX_CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
+</Types>`;
+
+const DOCX_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
+</Relationships>`;
+
+const DOCX_DOCUMENT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+const DOCX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="DFKai-SB" w:eastAsia="標楷體" w:hAnsi="DFKai-SB"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+</w:styles>`;
+
+const DOCX_APP = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>要點修正案產生器</Application></Properties>`;
+
+function docxCoreXml(title){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<dc:title>${xmlEscape(title)}</dc:title>
+<dc:creator>要點修正案產生器</dc:creator>
+</cp:coreProperties>`;
+}
+
+async function generateDocxLocally(){
+  const data = collectData();
+  const statusEl = document.getElementById('statusMsg');
+
+  if(!data.name){
+    statusEl.textContent = '請先填寫要點名稱';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+  if(data.points.length===0){
+    statusEl.textContent = '請至少新增一個點次的內容';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+  if(typeof JSZip === 'undefined'){
+    statusEl.textContent = 'Word 產生套件載入失敗（可能是網路被擋），請確認網路連線後重新整理頁面';
+    statusEl.style.color = '#AE3327';
+    return;
+  }
+
+  const seal = document.getElementById('seal');
+  seal.classList.remove('stamped'); void seal.offsetWidth; seal.classList.add('stamped');
+  statusEl.textContent = '產生中……';
+  statusEl.style.color = '#8C6A2F';
+
+  try{
+    const documentXml = buildDocumentXml(data);
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', DOCX_CONTENT_TYPES);
+    zip.file('_rels/.rels', DOCX_RELS);
+    zip.file('docProps/core.xml', docxCoreXml(`${data.name}部分規定修正草案`));
+    zip.file('docProps/app.xml', DOCX_APP);
+    zip.file('word/document.xml', documentXml);
+    zip.file('word/_rels/document.xml.rels', DOCX_DOCUMENT_RELS);
+    zip.file('word/styles.xml', DOCX_STYLES);
+
+    const blob = await zip.generateAsync({
+      type:'blob',
+      mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    });
+    const safeName = data.name.replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}_部分規定修正草案.docx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 3000);
+    statusEl.textContent = 'Word 檔已產生，請至瀏覽器下載記錄中開啟';
+    statusEl.style.color = '#8C6A2F';
+  }catch(e){
+    statusEl.textContent = 'Word 檔產生失敗：' + e.message;
+    statusEl.style.color = '#AE3327';
+  }
+}
+
+// ==================== 事件綁定（一律用 addEventListener，避免部分環境阻擋 inline onclick） ====================
+document.getElementById('btnAddPoint').addEventListener('click', ()=>addPoint());
+document.getElementById('btnLoadExample').addEventListener('click', loadExample);
+document.getElementById('btnClearAll').addEventListener('click', clearAll);
+document.getElementById('btnGenerateDocx').addEventListener('click', generateDocxLocally);
+document.getElementById('btnSendToClaude').addEventListener('click', sendToClaude);
+document.getElementById('tabFileBtn').addEventListener('click', ()=>switchImportTab('file'));
+document.getElementById('tabPasteBtn').addEventListener('click', ()=>switchImportTab('paste'));
+document.getElementById('btnParsePaste').addEventListener('click', parsePastedText);
+document.getElementById('btnLibOpen').addEventListener('click', loadSelectedLibrary);
+document.getElementById('btnLibSave').addEventListener('click', ()=>saveToLibrary(false));
+document.getElementById('btnLibSaveNew').addEventListener('click', ()=>saveToLibrary(true));
+document.getElementById('btnLibDelete').addEventListener('click', deleteSelectedLibrary);
+document.getElementById('btnExportJson').addEventListener('click', exportCurrentAsFile);
+document.getElementById('btnImportJsonTrigger').addEventListener('click', ()=>document.getElementById('importJsonFile').click());
+
+// init
+updateEffectDateVisibility();
+loadDraft().then(()=>{
+  if(document.querySelectorAll('.point-card').length===0){
+    addPoint(); addPoint();
+  }
+});
+refreshLibraryList();
+</script>
+
+<div class="credit">by 柏宇</div>
+
+</body>
+</html>
